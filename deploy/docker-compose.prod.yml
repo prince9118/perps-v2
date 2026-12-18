@@ -1,4 +1,5 @@
-# Production stack. Runs on the VM from /opt/perps-v2; values come from /opt/perps-v2/.env
+# Production stack. HTTPS is served by Caddy installed on the VM (deploy/Caddyfile).
+# Runs on the VM from /opt/perps-v2; values come from /opt/perps-v2/.env
 # (see .env.example). Images are built and pushed to GHCR by .github/workflows/deploy.yml.
 x-backend: &backend
   image: ghcr.io/prince9118/perps-v2-backend:${IMAGE_TAG:-latest}
@@ -62,6 +63,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       PORT: "3001"
+    ports: ["127.0.0.1:3001:3001"]
 
   ws:
     <<: *backend
@@ -71,6 +73,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       PORT: "8080"
+    ports: ["127.0.0.1:8080:8080"]
 
   # The matching engine keeps the orderbook in memory: never run more than one.
   engine:
@@ -96,25 +99,10 @@ services:
   web:
     image: ghcr.io/prince9118/perps-v2-web:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
     logging: *logging
 
-  caddy:
-    image: caddy:2
-    restart: unless-stopped
-    ports: ["80:80", "443:443", "443:443/udp"]
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - /opt/caddy-sites:/etc/caddy/sites:ro
-      - /opt/sites:/srv/sites:ro
-      - caddydata:/data
-      - caddyconfig:/config
-    depends_on: [api, ws, web]
-    logging: *logging
 
 volumes:
   pgdata:
   redisdata:
-  caddydata:
-  caddyconfig:

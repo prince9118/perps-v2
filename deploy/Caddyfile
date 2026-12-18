@@ -1,18 +1,17 @@
-# Single host, routed by path. HTTPS certificates are issued automatically by Let's Encrypt.
+# Installed to /etc/caddy/sites/perps.caddy on the VM, where Caddy runs as a system
+# service and issues HTTPS certificates. The app containers listen on localhost only.
 {$SITE_ADDRESS} {
 	encode zstd gzip
 
 	handle_path /api/* {
-		reverse_proxy api:3001
+		reverse_proxy 127.0.0.1:3001
 	}
 
 	handle /ws* {
-		reverse_proxy ws:8080
+		reverse_proxy 127.0.0.1:8080
 	}
 
 	handle {
-		reverse_proxy web:3000
+		reverse_proxy 127.0.0.1:3000
 	}
 }
-
-import /etc/caddy/sites/*.caddy
