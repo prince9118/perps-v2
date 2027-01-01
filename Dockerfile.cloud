@@ -1,0 +1,36 @@
+# Single Cloud Run container: web, API, WebSocket, engine, workers,
+# plus in-container Postgres and Redis for the free interview demo.
+# Build: docker build -f Dockerfile.cloud -t perps-demo .
+
+FROM oven/bun:1.3 AS deps
+WORKDIR /app
+COPY . .
+RUN for i in 1 2 3; do bun install --frozen-lockfile && break || { [ $i = 3 ] && exit 1; echo "bun install failed, retrying ($i)"; rm -rf node_modules; sleep 5; }; done
+RUN cd packages/db && DATABASE_URL=postgresql://build:build@localhost/build bunx prisma generate
+
+FROM node:22-bookworm AS web
+WORKDIR /app
+COPY --from=deps /app ./
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN cd apps/web && npx next build
+
+FROM oven/bun:1.3
+WORKDIR /app
+
+ARG TARGETARCH=amd64
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl util-linux postgresql-16 redis-server \
+    && curl -fsSL "https://caddyserver.com/api/download?os=linux&arch=${TARGETARCH}" -o /usr/bin/caddy \
+    && chmod +x /usr/bin/caddy \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=deps /app /app
+COPY --from=web /app/apps/web/.next/standalone /app/apps/web/
+COPY --from=web /app/apps/web/.next/static /app/apps/web/apps/web/.next/static
+COPY cloud/start.sh /app/cloud/start.sh
+COPY cloud/Caddyfile /app/cloud/Caddyfile
+RUN chmod +x /app/cloud/start.sh && mkdir -p /var/lib/perps
+
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+EXPOSE 8080
+CMD ["/app/cloud/start.sh"]
