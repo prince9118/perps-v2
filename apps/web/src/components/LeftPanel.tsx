@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { getWsUrl } from "@/lib/endpoints";
+
 interface Level { price: number; quantity: number; }
 interface Trade { price: number; quantity: number; side: string; market: string; }
 interface OrderbookData { bids: Level[]; asks: Level[]; }
@@ -13,27 +15,41 @@ export default function LeftPanel({ market }: { market: string }) {
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
-    const ws = new WebSocket(process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8080");
+    let stopped = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let ws: WebSocket | null = null;
 
-    ws.onopen = () => setConnected(true);
-    ws.onclose = () => setConnected(false);
+    const connect = () => {
+      ws = new WebSocket(getWsUrl());
 
-    ws.onmessage = (event) => {
-      const msg = JSON.parse(event.data);
+      ws.onopen = () => setConnected(true);
+      ws.onclose = () => {
+        setConnected(false);
+        if (!stopped) retry = setTimeout(connect, 1500);
+      };
 
-      if (msg.type === "ORDERBOOK_UPDATE" && msg.data?.market === market) {
-        setOrderbook({
-          bids: [...msg.data.bids].sort((a: Level, b: Level) => b.price - a.price).slice(0, 14),
-          asks: [...msg.data.asks].sort((a: Level, b: Level) => a.price - b.price).slice(0, 14),
-        });
-      }
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
 
-      if (msg.type === "TRADE_CREATED" && msg.data?.market === market) {
-        setTrades((prev) => [msg.data, ...prev].slice(0, 60));
-      }
+        if (msg.type === "ORDERBOOK_UPDATE" && msg.data?.market === market) {
+          setOrderbook({
+            bids: [...msg.data.bids].sort((a: Level, b: Level) => b.price - a.price).slice(0, 14),
+            asks: [...msg.data.asks].sort((a: Level, b: Level) => a.price - b.price).slice(0, 14),
+          });
+        }
+
+        if (msg.type === "TRADE_CREATED" && msg.data?.market === market) {
+          setTrades((prev) => [msg.data, ...prev].slice(0, 60));
+        }
+      };
     };
 
-    return () => ws.close();
+    connect();
+    return () => {
+      stopped = true;
+      if (retry) clearTimeout(retry);
+      ws?.close();
+    };
   }, [market]);
 
   const maxQty = Math.max(

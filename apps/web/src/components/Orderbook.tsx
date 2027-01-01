@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { getWsUrl } from "@/lib/endpoints";
+
 interface Level {
   price: number;
   quantity: number;
@@ -18,22 +20,35 @@ export default function Orderbook({ market }: { market: string }) {
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
-    const ws = new WebSocket(process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8080");
-    wsRef.current = ws;
+    let stopped = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
 
-    ws.onopen = () => setConnected(true);
-    ws.onclose = () => setConnected(false);
+    const connect = () => {
+      const ws = new WebSocket(getWsUrl());
+      wsRef.current = ws;
 
-    ws.onmessage = (event) => {
-      const msg = JSON.parse(event.data);
-      if (msg.type === "ORDERBOOK_UPDATE" && msg.data.market === market) {
-        const bids = [...msg.data.bids].sort((a, b) => b.price - a.price).slice(0, 14);
-        const asks = [...msg.data.asks].sort((a, b) => a.price - b.price).slice(0, 14);
-        setOrderbook({ bids, asks });
-      }
+      ws.onopen = () => setConnected(true);
+      ws.onclose = () => {
+        setConnected(false);
+        if (!stopped) retry = setTimeout(connect, 1500);
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "ORDERBOOK_UPDATE" && msg.data.market === market) {
+          const bids = [...msg.data.bids].sort((a, b) => b.price - a.price).slice(0, 14);
+          const asks = [...msg.data.asks].sort((a, b) => a.price - b.price).slice(0, 14);
+          setOrderbook({ bids, asks });
+        }
+      };
     };
 
-    return () => ws.close();
+    connect();
+    return () => {
+      stopped = true;
+      if (retry) clearTimeout(retry);
+      wsRef.current?.close();
+    };
   }, [market]);
 
   const maxQty = Math.max(

@@ -149,6 +149,10 @@ cd apps/web && bun run dev
 
 Visit [http://localhost:3000](http://localhost:3000) → auto-redirects to the BTC-PERP trading page.
 
+## Cloud container
+
+`Dockerfile.cloud` builds one image with the web app, API, WebSocket server, engine, and workers. See [`cloud/README.md`](cloud/README.md) for the free-tier Cloud Run steps. The browser uses same-origin `/api` and `/ws` unless `NEXT_PUBLIC_API_URL` or `NEXT_PUBLIC_WS_URL` is set.
+
 ---
 
 ## What I Learned Building This
